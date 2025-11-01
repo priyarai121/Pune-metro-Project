@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pune Metro Route Planner</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+        }
+        .container {
+            background-color: #ffffff;
+            padding: 30px 40px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            max-width: 500px;
+            width: 100%;
+        }
+        h1 {
+            color: #8c2d8c; /* Purple Line Color */
+            text-align: center;
+            margin-bottom: 25px;
+            font-weight: 600;
+        }
+        h1 img {
+            height: 30px;
+            vertical-align: middle;
+            margin-right: 10px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #555;
+        }
+        select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            box-sizing: border-box;
+            font-size: 16px;
+            background-color: #fff;
+            appearance: none; 
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            cursor: pointer;
+        }
+        .input-wrapper {
+            position: relative;
+        }
+        .input-wrapper::after {
+            content: '▼';
+            position: absolute;
+            top: 50%;
+            right: 15px;
+            transform: translateY(-50%);
+            color: #8c2d8c;
+            font-size: 10px;
+            pointer-events: none;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: #4a90e2; /* Aqua/Blue Color */
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+        button:hover {
+            background-color: #357bd8;
+        }
+        #message {
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 5px;
+            text-align: center;
+            display: none;
+        }
+        #results {
+            margin-top: 30px; 
+            border-top: 1px solid #eee; 
+            padding-top: 20px; 
+            display: none;
+        }
+        #results h2 {
+            color: #357bd8;
+            margin-bottom: 15px;
+        }
+        #results h3 {
+            border-bottom: 2px solid #f0f0f0;
+            padding-bottom: 5px;
+            margin-top: 20px;
+        }
+        #route-path li {
+            margin-bottom: 15px;
+            border: 1px solid #f0f0f0;
+            padding: 10px;
+            border-radius: 6px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1><img src="{{ url_for('static', filename='metro_logo.png') }}" alt="Metro Logo"> Pune Metro Route Finder</h1>
+    <form id="routeForm">
+        <div class="form-group">
+            <label for="sourceStation">Start Station:</label>
+            <div class="input-wrapper">
+                <select id="sourceStation" required>
+                </select>
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label for="destinationStation">End Station:</label>
+            <div class="input-wrapper">
+                <select id="destinationStation" required>
+                </select>
+            </div>
+        </div>
+        
+        <button type="submit">Find Shortest Route & Fare</button>
+    </form>
+    
+    <div id="message"></div>
+    
+    <div id="results">
+        <h2> Shortest Route Details </h2>
+        <div id="summary"></div>
+        <h3>Route Steps:</h3>
+        <ul id="route-path" style="list-style: none; padding-left: 0;"></ul>
+    </div>
+</div>
+
+<script>
+    // --- Station Data for Dropdown Population ---
+    const allStations = [
+        "PCMC Bhavan", "Sant Tukaram Nagar", "Bhosari (Nashik Phata)", "Kasarwadi", 
+        "Phugewadi", "Dapodi", "Bopodi", "Khadki", "Range Hills", "Shivaji Nagar", 
+        "Pune District Court", "Kasba Peth", "Mandai", "Swargate", "Vanaz", 
+        "Anand Nagar", "Ideal Colony", "Nal Stop", "Garware College", "Deccan Gymkhana", 
+        "Chhatrapati Sambhaji Udyan", "PMC Bhavan", "Mangalwar Peth", 
+        "Pune Railway Station", "Ruby Hall Clinic", "Bund Garden", "Yerawada", 
+        "Kalyani Nagar", "Ramwadi"
+    ].sort(); 
+
+    // Helper function to map line names to colors for visual aid
+    function getLineColor(lineName) {
+        if (lineName.includes('Purple')) return '#8c2d8c';
+        if (lineName.includes('Aqua')) return '#4a90e2';
+        return '#6c757d';
+    }
+
+    // Function to populate the dropdowns
+    function populateStations() {
+        const sourceSelect = document.getElementById('sourceStation');
+        const destSelect = document.getElementById('destinationStation');
+
+        allStations.forEach(station => {
+            const option = document.createElement('option');
+            option.value = station;
+            option.textContent = station;
+            
+            const optionClone = option.cloneNode(true);
+            
+            sourceSelect.appendChild(option);
+            destSelect.appendChild(optionClone);
+        });
+
+        const defaultOption = document.createElement('option');
+        defaultOption.textContent = "-- Select a Station --";
+        defaultOption.value = "";
+        defaultOption.disabled = true;
+        defaultOption.selected = true;
+
+        sourceSelect.prepend(defaultOption.cloneNode(true));
+        destSelect.prepend(defaultOption.cloneNode(true));
+    }
+
+    // Function to handle form submission and communicate with Flask
+    async function handleFormSubmit(event) {
+        event.preventDefault(); 
+
+        const source = document.getElementById('sourceStation').value;
+        const destination = document.getElementById('destinationStation').value;
+        const messageDiv = document.getElementById('message');
+        const resultsDiv = document.getElementById('results');
+        const summaryDiv = document.getElementById('summary');
+        const pathList = document.getElementById('route-path');
+
+        // Reset previous state
+        messageDiv.style.display = 'none';
+        resultsDiv.style.display = 'none';
+        messageDiv.textContent = '';
+        summaryDiv.innerHTML = '';
+        pathList.innerHTML = '';
+
+        if (source === destination) {
+            messageDiv.textContent = "Please select different Source and Destination stations.";
+            messageDiv.style.display = 'block';
+            messageDiv.style.backgroundColor = '#fce4e4'; 
+            messageDiv.style.color = '#c62828'; 
+            return;
+        }
+
+        try {
+            messageDiv.textContent = "Calculating route, please wait...";
+            messageDiv.style.display = 'block';
+            messageDiv.style.backgroundColor = '#fff3cd'; // Yellow for loading
+            messageDiv.style.color = '#856404';
+
+            // Send data to Flask backend
+            const response = await fetch('/calculate_route', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ source: source, destination: destination })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                // Throw error if the server response is not successful (e.g., 400, 404, 500)
+                throw new Error(data.error || 'Failed to get route data.');
+            }
+
+            messageDiv.style.display = 'none';
+
+            // --- Display Summary ---
+            summaryDiv.innerHTML = `
+                <p><strong>Total Distance:</strong> <span style="color: green;">${data.distance_km} km</span></p>
+                <p><strong>Estimated Time:</strong> <span style="color: green;">${data.time_min} minutes</span></p>
+                <p><strong>Total Fare:</strong> <span style="color: green;">Rs ${data.fare_rs}</span> (Official Rate)</p>
+            `;
+
+            // --- Display Route Segments ---
+            data.route_segments.forEach(segment => {
+                const li = document.createElement('li');
+                const lineColor = getLineColor(segment.line);
+                const emoji = segment.is_interchange ? '🔄' : '➡️';
+                const actionText = segment.is_interchange ? 'Change to' : 'Ride on';
+                
+                // Determine start and end station for the segment
+                const startStation = segment.stations[0];
+                const endStation = segment.stations[segment.stations.length - 1];
+
+                li.innerHTML = `
+                    <div style="padding: 8px 0; font-size: 1.1em;">
+                        <strong>${segment.step}. ${emoji} ${actionText}: </strong>
+                        <span style="color: ${lineColor}; font-weight: 600;">${segment.line} Line</span>
+                    </div>
+                    <div style="border-left: 4px solid ${lineColor}; padding-left: 15px; margin-left: 10px; font-size: 0.95em; color: #555;">
+                        <span style="font-weight: bold;">${startStation}</span> 
+                        <span style="color: #999;">${' → '.repeat(segment.stations.length - 1)}</span> 
+                        <span style="font-weight: bold;">${endStation}</span>
+                    </div>
+                `;
+                pathList.appendChild(li);
+            });
+
+            resultsDiv.style.display = 'block';
+
+        } catch (error) {
+            console.error('Fetch Error:', error);
+            messageDiv.textContent = `Error: ${error.message}`;
+            messageDiv.style.display = 'block';
+            messageDiv.style.backgroundColor = '#fce4e4'; 
+            messageDiv.style.color = '#c62828'; 
+            resultsDiv.style.display = 'none';
+        }
+    }
+
+    // Initialize the page
+    document.addEventListener('DOMContentLoaded', () => {
+        populateStations();
+        document.getElementById('routeForm').addEventListener('submit', handleFormSubmit);
+    });
+
+</script>
+</body>
+</html>
